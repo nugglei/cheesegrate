@@ -1,4 +1,3 @@
-
 import { createClient } from "@supabase/supabase-js"
 
 export const runtime = "nodejs"
@@ -13,10 +12,10 @@ type GhostUpload = {
   data_ver: string
   time: number
   replay_data: string
-  avatar_data: Record<string, unknown>
+  avatar_data?: unknown
   sample_rate: number
-  mean_speed?: number
-  median_speed?: number
+  mean_speed?: unknown
+  median_speed?: unknown
 }
 
 function getRequiredEnv(name: string): string {
@@ -38,6 +37,40 @@ function isValidSpeed(value: unknown): value is number {
   )
 }
 
+function normalizeAvatarData(
+  value: unknown
+): Record<string, unknown> {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ) {
+    return {}
+  }
+
+  return value as Record<string, unknown>
+}
+
+function normalizeSpeedStatistics(
+  mean: unknown,
+  median: unknown
+): {
+  mean_speed: number | null
+  median_speed: number | null
+} {
+  if (!isValidSpeed(mean) || !isValidSpeed(median)) {
+    return {
+      mean_speed: null,
+      median_speed: null,
+    }
+  }
+
+  return {
+    mean_speed: mean,
+    median_speed: median,
+  }
+}
+
 function isValidUpload(value: unknown): value is GhostUpload {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false
@@ -45,23 +78,8 @@ function isValidUpload(value: unknown): value is GhostUpload {
 
   const data = value as Record<string, unknown>
 
-  const hasMean = data.mean_speed !== undefined
-  const hasMedian = data.median_speed !== undefined
-
-  // Both statistics must be supplied together, or neither.
-  if (hasMean !== hasMedian) {
-    return false
-  }
-
-  if (hasMean) {
-    if (
-      !isValidSpeed(data.mean_speed) ||
-      !isValidSpeed(data.median_speed)
-    ) {
-      return false
-    }
-  }
-
+  // Only validate information essential to saving the replay.
+  // Avatar data and speed statistics are normalized separately.
   return (
     typeof data.user_id === "number" &&
     Number.isSafeInteger(data.user_id) &&
@@ -81,10 +99,6 @@ function isValidUpload(value: unknown): value is GhostUpload {
 
     typeof data.replay_data === "string" &&
     data.replay_data.length > 0 &&
-
-    typeof data.avatar_data === "object" &&
-    data.avatar_data !== null &&
-    !Array.isArray(data.avatar_data) &&
 
     data.sample_rate === 120
   )
@@ -176,7 +190,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // Validate metadata and optional speed statistics.
+    // Validate essential replay metadata.
     if (!isValidUpload(parsed)) {
       console.warn("[Ghost Upload] REJECTED: Invalid replay data", {
         ...uploadInfo,
@@ -194,13 +208,21 @@ export async function POST(request: Request) {
 
     const upload = parsed
 
+    // Normalize optional information instead of rejecting the replay.
+    const avatarData = normalizeAvatarData(upload.avatar_data)
+
+    const { mean_speed, median_speed } = normalizeSpeedStatistics(
+      upload.mean_speed,
+      upload.median_speed
+    )
+
     console.log("[Ghost Upload] RECEIVED", {
       player: upload.player,
       user_id: upload.user_id,
       map: upload.data_ver,
       time: upload.time,
-      mean_speed: upload.mean_speed ?? null,
-      median_speed: upload.median_speed ?? null,
+      mean_speed,
+      median_speed,
       bytes: bodyBytes,
     })
 
@@ -217,8 +239,6 @@ export async function POST(request: Request) {
     )
 
     // Atomically save only when the new replay is faster.
-    // The function inserts the first recording automatically.
-    // The database function must accept these new parameters.
     const { data: saved, error: saveError } = await supabase.rpc(
       "save_ghost_replay_if_faster",
       {
@@ -227,10 +247,10 @@ export async function POST(request: Request) {
         p_player: upload.player,
         p_time: upload.time,
         p_replay_data: upload.replay_data,
-        p_avatar_data: upload.avatar_data,
+        p_avatar_data: avatarData,
         p_sample_rate: upload.sample_rate,
-        p_mean_speed: upload.mean_speed ?? null,
-        p_median_speed: upload.median_speed ?? null,
+        p_mean_speed: mean_speed,
+        p_median_speed: median_speed,
       }
     )
 
@@ -274,8 +294,8 @@ export async function POST(request: Request) {
 
     console.log("[Ghost Upload] SAVED", {
       ...uploadInfo,
-      mean_speed: upload.mean_speed ?? null,
-      median_speed: upload.median_speed ?? null,
+      mean_speed,
+      median_speed,
       durationMs,
     })
 
