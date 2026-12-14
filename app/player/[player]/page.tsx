@@ -659,7 +659,7 @@ const swiftMapPBs = useMemo(() => {
                         >
                           <td className="px-4 py-3">
                             <a
-                              href={`/lb/${getMapSlug(pb.map)}`}
+                              href={`/sr/lb/${getMapSlug(pb.map)}`}
                               className="flex items-center gap-3 font-bold hover:underline"
                             >
                               <img

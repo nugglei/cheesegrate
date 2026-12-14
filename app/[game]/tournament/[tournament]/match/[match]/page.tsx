@@ -256,7 +256,7 @@ function MatchHeader({
           {tournamentName || "Untitled Tournament"}
         </h1>
 
-        <p className="mt-2 text-zinc-400">{round || "Untitled Match"}</p>
+        <p className="mt-2 text-zinc-400">{round || ""}</p>
 
         {leftPlayer && rightPlayer && (
           <>

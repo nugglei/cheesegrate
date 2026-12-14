@@ -379,7 +379,7 @@ export default function TournamentDetailPage({
                   <div className="h-px flex-1 bg-white/10" />
 
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-zinc-500">
-                    {match.round || "Unlisted Round"}
+                    {match.round || ""}
                   </p>
 
                   <div className="h-px flex-1 bg-white/10" />
